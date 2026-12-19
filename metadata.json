@@ -1,0 +1,8 @@
+{
+  "name": "RojgarBazar",
+  "description": "RojgarBazar full-stack Indian marketplace with verified seller annual memberships, agent referral commission network, and Direct UPI & Cashfree payments.",
+  "requestFramePermissions": [],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}

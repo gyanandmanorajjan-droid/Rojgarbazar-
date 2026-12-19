@@ -1,0 +1,315 @@
+{
+  "entities": {
+    "User": {
+      "title": "User",
+      "description": "Authenticated user account and private PII profile for RojgarBazar.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "displayName": { "type": "string", "minLength": 2, "maxLength": 80 },
+        "email": { "type": "string", "format": "email", "maxLength": 160 },
+        "phone": { "type": "string", "minLength": 10, "maxLength": 20, "pattern": "^[+0-9\\-\\s]{10,20}$" },
+        "role": { "type": "string", "enum": ["customer", "seller", "agent", "admin"] },
+        "referredByAgentCode": { "type": "string", "maxLength": 32 },
+        "status": { "type": "string", "enum": ["active", "suspended"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "displayName", "email", "role", "status", "createdAt", "updatedAt"]
+    },
+    "Seller": {
+      "title": "Seller",
+      "description": "Registered marketplace seller profile with ₹500 annual membership status.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "businessName": { "type": "string", "minLength": 2, "maxLength": 120 },
+        "city": { "type": "string", "minLength": 2, "maxLength": 80 },
+        "state": { "type": "string", "minLength": 2, "maxLength": 80 },
+        "gstin": { "type": "string", "maxLength": 20 },
+        "membershipStatus": { "type": "string", "enum": ["pending_payment", "active", "expired", "suspended"] },
+        "membershipExpiresAt": { "type": "string", "format": "date-time" },
+        "totalSalesInr": { "type": "number" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "businessName", "city", "state", "membershipStatus", "totalSalesInr", "createdAt", "updatedAt"]
+    },
+    "Agent": {
+      "title": "Agent",
+      "description": "Field sales agent with unique referral ID and 2% eligible sale commission tracking.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "fullName": { "type": "string", "minLength": 2, "maxLength": 80 },
+        "referralCode": { "type": "string", "minLength": 6, "maxLength": 24, "pattern": "^[A-Z0-9_\\-]+$" },
+        "referredByAgentCode": { "type": "string", "maxLength": 24 },
+        "status": { "type": "string", "enum": ["active", "suspended"] },
+        "totalSalesFacilitatedInr": { "type": "number" },
+        "totalCommissionEarnedInr": { "type": "number" },
+        "referralBonusEarnedInr": { "type": "number" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "fullName", "referralCode", "status", "totalSalesFacilitatedInr", "totalCommissionEarnedInr", "referralBonusEarnedInr", "createdAt", "updatedAt"]
+    },
+    "Product": {
+      "title": "Product",
+      "description": "Marketplace product listing owned by an active-membership seller.",
+      "type": "object",
+      "properties": {
+        "sellerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "sellerName": { "type": "string", "minLength": 2, "maxLength": 120 },
+        "title": { "type": "string", "minLength": 3, "maxLength": 140 },
+        "category": { "type": "string", "enum": ["Handloom & Textiles", "Brass & Metalwork", "Spices & Tea", "Leather & Craft", "Home & Ceramics"] },
+        "description": { "type": "string", "minLength": 10, "maxLength": 2000 },
+        "priceInr": { "type": "number" },
+        "stock": { "type": "number" },
+        "sku": { "type": "string", "minLength": 2, "maxLength": 48 },
+        "imageUrl": { "type": "string", "maxLength": 500 },
+        "status": { "type": "string", "enum": ["active", "draft", "archived"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["sellerId", "sellerName", "title", "category", "description", "priceInr", "stock", "sku", "status", "createdAt", "updatedAt"]
+    },
+    "Order": {
+      "title": "Order",
+      "description": "Customer purchase order with payment verification state and commission attribution.",
+      "type": "object",
+      "properties": {
+        "customerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "sellerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "agentId": { "type": "string", "maxLength": 128 },
+        "agentReferralCode": { "type": "string", "maxLength": 24 },
+        "items": { "type": "array" },
+        "subtotalInr": { "type": "number" },
+        "totalAmountInr": { "type": "number" },
+        "shippingName": { "type": "string", "minLength": 2, "maxLength": 100 },
+        "shippingPhone": { "type": "string", "minLength": 10, "maxLength": 20 },
+        "shippingAddress": { "type": "string", "minLength": 5, "maxLength": 300 },
+        "shippingPincode": { "type": "string", "minLength": 6, "maxLength": 10, "pattern": "^[0-9]{6}$" },
+        "paymentId": { "type": "string", "maxLength": 128 },
+        "paymentStatus": { "type": "string", "enum": ["pending", "verified", "failed", "refunded"] },
+        "orderStatus": { "type": "string", "enum": ["pending_payment", "confirmed", "packed", "shipped", "delivered", "cancelled", "refunded"] },
+        "fraudFlagged": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["customerId", "sellerId", "items", "subtotalInr", "totalAmountInr", "shippingName", "shippingPhone", "shippingAddress", "shippingPincode", "paymentStatus", "orderStatus", "fraudFlagged", "createdAt", "updatedAt"]
+    },
+    "Payment": {
+      "title": "Payment",
+      "description": "Gateway payment verification record for orders and ₹500 seller memberships.",
+      "type": "object",
+      "properties": {
+        "payerUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "purpose": { "type": "string", "enum": ["order_checkout", "seller_membership", "seller_renewal", "wallet_topup"] },
+        "referenceId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "gateway": { "type": "string", "enum": ["cashfree", "direct_upi"] },
+        "gatewayOrderId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "gatewayPaymentId": { "type": "string", "maxLength": 128 },
+        "gatewayRefundId": { "type": "string", "maxLength": 128 },
+        "verifiedVia": { "type": "string", "enum": ["pending", "server_api", "signed_webhook", "admin_reconciled"] },
+        "amountInr": { "type": "number" },
+        "currency": { "type": "string", "enum": ["INR"] },
+        "status": { "type": "string", "enum": ["created", "verified", "failed", "refunded"] },
+        "idempotencyKey": { "type": "string", "minLength": 8, "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["payerUid", "purpose", "referenceId", "gateway", "gatewayOrderId", "amountInr", "currency", "status", "idempotencyKey", "createdAt", "updatedAt"]
+    },
+    "Membership": {
+      "title": "Membership",
+      "description": "Seller annual ₹500 membership and renewal ledger.",
+      "type": "object",
+      "properties": {
+        "sellerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "planCode": { "type": "string", "enum": ["ANNUAL_500"] },
+        "amountInr": { "type": "number" },
+        "durationMonths": { "type": "number" },
+        "paymentId": { "type": "string", "maxLength": 128 },
+        "status": { "type": "string", "enum": ["pending_payment", "active", "expired"] },
+        "startsAt": { "type": "string", "format": "date-time" },
+        "endsAt": { "type": "string", "format": "date-time" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["sellerId", "planCode", "amountInr", "durationMonths", "status", "createdAt", "updatedAt"]
+    },
+    "Commission": {
+      "title": "Commission",
+      "description": "5% eligible sale commission ledger split 2% agent and 3% platform.",
+      "type": "object",
+      "properties": {
+        "orderId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "sellerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "agentId": { "type": "string", "maxLength": 128 },
+        "orderAmountInr": { "type": "number" },
+        "totalRatePct": { "type": "number" },
+        "agentRatePct": { "type": "number" },
+        "platformRatePct": { "type": "number" },
+        "totalCommissionInr": { "type": "number" },
+        "agentCommissionInr": { "type": "number" },
+        "platformCommissionInr": { "type": "number" },
+        "status": { "type": "string", "enum": ["pending_verification", "eligible", "paid", "reversed"] },
+        "reversalReason": { "type": "string", "maxLength": 200 },
+        "idempotencyKey": { "type": "string", "minLength": 8, "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["orderId", "sellerId", "orderAmountInr", "totalRatePct", "agentRatePct", "platformRatePct", "totalCommissionInr", "agentCommissionInr", "platformCommissionInr", "status", "idempotencyKey", "createdAt", "updatedAt"]
+    },
+    "Referral": {
+      "title": "Referral",
+      "description": "Agent-to-agent ₹500 referral bonus split ₹250 referrer and ₹250 new agent.",
+      "type": "object",
+      "properties": {
+        "referrerAgentId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "newAgentId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "referralCode": { "type": "string", "minLength": 6, "maxLength": 24 },
+        "bonusTotalInr": { "type": "number" },
+        "referrerShareInr": { "type": "number" },
+        "newAgentShareInr": { "type": "number" },
+        "minEligibleOrderInr": { "type": "number" },
+        "payoutDelayDays": { "type": "number" },
+        "status": { "type": "string", "enum": ["pending_eligibility", "eligible", "paid", "voided"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["referrerAgentId", "newAgentId", "referralCode", "bonusTotalInr", "referrerShareInr", "newAgentShareInr", "minEligibleOrderInr", "payoutDelayDays", "status", "createdAt", "updatedAt"]
+    },
+    "PlatformConfig": {
+      "title": "PlatformConfig",
+      "description": "Admin-configurable commission, membership, and referral eligibility parameters.",
+      "type": "object",
+      "properties": {
+        "totalCommissionPct": { "type": "number" },
+        "agentCommissionPct": { "type": "number" },
+        "platformCommissionPct": { "type": "number" },
+        "sellerMembershipFeeInr": { "type": "number" },
+        "sellerMembershipMonths": { "type": "number" },
+        "referralBonusTotalInr": { "type": "number" },
+        "referrerShareInr": { "type": "number" },
+        "newAgentShareInr": { "type": "number" },
+        "referralMinOrderInr": { "type": "number" },
+        "referralPayoutDelayDays": { "type": "number" },
+        "updatedBy": { "type": "string", "maxLength": 128 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["totalCommissionPct", "agentCommissionPct", "platformCommissionPct", "sellerMembershipFeeInr", "sellerMembershipMonths", "referralBonusTotalInr", "referrerShareInr", "newAgentShareInr", "referralMinOrderInr", "referralPayoutDelayDays", "updatedBy", "updatedAt"]
+    },
+    "AuditLog": {
+      "title": "AuditLog",
+      "description": "Immutable audit log of privileged, payment, membership, and commission actions.",
+      "type": "object",
+      "properties": {
+        "actorUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "actorRole": { "type": "string", "enum": ["customer", "seller", "agent", "admin", "system"] },
+        "action": { "type": "string", "minLength": 2, "maxLength": 80 },
+        "targetType": { "type": "string", "minLength": 2, "maxLength": 40 },
+        "targetId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "summary": { "type": "string", "minLength": 2, "maxLength": 400 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["actorUid", "actorRole", "action", "targetType", "targetId", "summary", "createdAt"]
+    },
+    "Wallet": {
+      "title": "Wallet",
+      "description": "User INR wallet balance and linked public UPI VPA (never stores UPI PIN or bank credentials).",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "status": { "type": "string", "enum": ["pending_activation", "active", "frozen"] },
+        "balanceInr": { "type": "number" },
+        "pendingWithdrawalInr": { "type": "number" },
+        "totalCreditedInr": { "type": "number" },
+        "totalDebitedInr": { "type": "number" },
+        "upiId": { "type": "string", "minLength": 5, "maxLength": 97, "pattern": "^[a-zA-Z0-9._\\-]{2,64}@[a-zA-Z0-9]{2,32}$" },
+        "upiHolderName": { "type": "string", "minLength": 2, "maxLength": 80 },
+        "upiVerified": { "type": "boolean" },
+        "activatedAt": { "type": "string", "format": "date-time" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "status", "balanceInr", "pendingWithdrawalInr", "totalCreditedInr", "totalDebitedInr", "upiVerified", "createdAt", "updatedAt"]
+    },
+    "WalletTransaction": {
+      "title": "WalletTransaction",
+      "description": "Append-only wallet ledger entry for UPI top-up requests, withdrawals, commission/referral payouts, and refunds.",
+      "type": "object",
+      "properties": {
+        "walletUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "type": { "type": "string", "enum": ["topup_request", "credit_commission", "credit_referral", "credit_refund", "credit_topup", "debit_order", "debit_membership", "withdrawal_request", "withdrawal_paid"] },
+        "direction": { "type": "string", "enum": ["credit", "debit"] },
+        "amountInr": { "type": "number" },
+        "status": { "type": "string", "enum": ["pending_verification", "completed", "rejected", "reversed"] },
+        "upiId": { "type": "string", "minLength": 5, "maxLength": 97 },
+        "utrReference": { "type": "string", "minLength": 8, "maxLength": 35 },
+        "paymentId": { "type": "string", "maxLength": 128 },
+        "referenceType": { "type": "string", "enum": ["order", "membership", "commission", "referral", "upi_topup", "upi_withdrawal", "adjustment"] },
+        "referenceId": { "type": "string", "maxLength": 128 },
+        "note": { "type": "string", "minLength": 2, "maxLength": 240 },
+        "idempotencyKey": { "type": "string", "minLength": 8, "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["walletUid", "type", "direction", "amountInr", "status", "referenceType", "note", "idempotencyKey", "createdAt", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/User" },
+      "description": "Private user account documents keyed by Firebase Auth UID."
+    },
+    "/sellers/{sellerId}": {
+      "schema": { "$ref": "#/entities/Seller" },
+      "description": "Seller profile and ₹500 annual membership documents keyed by seller UID."
+    },
+    "/agents/{agentId}": {
+      "schema": { "$ref": "#/entities/Agent" },
+      "description": "Sales agent profile and unique referral code keyed by agent UID."
+    },
+    "/products/{productId}": {
+      "schema": { "$ref": "#/entities/Product" },
+      "description": "Marketplace product catalog documents."
+    },
+    "/orders/{orderId}": {
+      "schema": { "$ref": "#/entities/Order" },
+      "description": "Customer order documents with payment and fulfillment state."
+    },
+    "/payments/{paymentId}": {
+      "schema": { "$ref": "#/entities/Payment" },
+      "description": "Payment gateway order and verification records."
+    },
+    "/memberships/{membershipId}": {
+      "schema": { "$ref": "#/entities/Membership" },
+      "description": "Seller annual membership and renewal records."
+    },
+    "/commissions/{commissionId}": {
+      "schema": { "$ref": "#/entities/Commission" },
+      "description": "Commission ledger records for verified eligible orders."
+    },
+    "/referrals/{referralId}": {
+      "schema": { "$ref": "#/entities/Referral" },
+      "description": "Agent-to-agent ₹500 referral bonus records."
+    },
+    "/platformConfig/{configId}": {
+      "schema": { "$ref": "#/entities/PlatformConfig" },
+      "description": "Admin-managed commission and referral rule configuration."
+    },
+    "/auditLogs/{logId}": {
+      "schema": { "$ref": "#/entities/AuditLog" },
+      "description": "Append-only security and financial audit trail."
+    },
+    "/wallets/{userId}": {
+      "schema": { "$ref": "#/entities/Wallet" },
+      "description": "User INR wallet state and linked public UPI VPA keyed by user UID."
+    },
+    "/walletTransactions/{txnId}": {
+      "schema": { "$ref": "#/entities/WalletTransaction" },
+      "description": "Wallet ledger entries for UPI top-up requests, withdrawals, and verified payouts."
+    }
+  }
+}

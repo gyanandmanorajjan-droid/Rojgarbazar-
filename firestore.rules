@@ -1,0 +1,620 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global Default-Deny Safety Net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // Startup connectivity check document
+    match /test/connection {
+      allow get: if true;
+      allow list, write: if false;
+    }
+
+    // --- Global Hardened Helpers ---
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedUser() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isOwner(uid) {
+      return isSignedIn() && request.auth.uid == uid;
+    }
+
+    function isVerifiedOwner(uid) {
+      return isVerifiedUser() && request.auth.uid == uid;
+    }
+
+    function isAdmin() {
+      return isVerifiedUser() && (
+        request.auth.token.email == 'gyanandmanorajjan@gmail.com' ||
+        exists(/databases/$(database)/documents/admins/$(request.auth.uid))
+      );
+    }
+
+    function isActiveSeller(sellerUid) {
+      return exists(/databases/$(database)/documents/sellers/$(sellerUid)) &&
+        get(/databases/$(database)/documents/sellers/$(sellerUid)).data.membershipStatus == 'active' &&
+        get(/databases/$(database)/documents/sellers/$(sellerUid)).data.membershipExpiresAt > request.time;
+    }
+
+    // --- Validation Blueprints ---
+    function isValidUser(data) {
+      return data.keys().hasAll(['uid', 'displayName', 'email', 'role', 'status', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['uid', 'displayName', 'email', 'phone', 'role', 'referredByAgentCode', 'status', 'createdAt', 'updatedAt']) &&
+        isValidId(data.uid) &&
+        data.displayName is string && data.displayName.size() >= 2 && data.displayName.size() <= 80 &&
+        data.email is string && data.email.size() >= 5 && data.email.size() <= 160 &&
+        (!('phone' in data) || (data.phone is string && data.phone.size() >= 10 && data.phone.size() <= 20)) &&
+        data.role in ['customer', 'seller', 'agent', 'admin'] &&
+        (!('referredByAgentCode' in data) || (data.referredByAgentCode is string && data.referredByAgentCode.size() <= 24)) &&
+        data.status in ['active', 'suspended'] &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidSeller(data) {
+      return data.keys().hasAll(['uid', 'businessName', 'city', 'state', 'membershipStatus', 'totalSalesInr', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['uid', 'businessName', 'city', 'state', 'gstin', 'membershipStatus', 'membershipExpiresAt', 'totalSalesInr', 'createdAt', 'updatedAt']) &&
+        isValidId(data.uid) &&
+        data.businessName is string && data.businessName.size() >= 2 && data.businessName.size() <= 120 &&
+        data.city is string && data.city.size() >= 2 && data.city.size() <= 80 &&
+        data.state is string && data.state.size() >= 2 && data.state.size() <= 80 &&
+        (!('gstin' in data) || (data.gstin is string && data.gstin.size() <= 20)) &&
+        data.membershipStatus in ['pending_payment', 'active', 'expired', 'suspended'] &&
+        (!('membershipExpiresAt' in data) || data.membershipExpiresAt is timestamp) &&
+        data.totalSalesInr is number && data.totalSalesInr >= 0 &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidAgent(data) {
+      return data.keys().hasAll(['uid', 'fullName', 'referralCode', 'status', 'totalSalesFacilitatedInr', 'totalCommissionEarnedInr', 'referralBonusEarnedInr', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['uid', 'fullName', 'referralCode', 'referredByAgentCode', 'status', 'totalSalesFacilitatedInr', 'totalCommissionEarnedInr', 'referralBonusEarnedInr', 'createdAt', 'updatedAt']) &&
+        isValidId(data.uid) &&
+        data.fullName is string && data.fullName.size() >= 2 && data.fullName.size() <= 80 &&
+        data.referralCode is string && data.referralCode.size() >= 6 && data.referralCode.size() <= 24 && data.referralCode.matches('^[A-Z0-9_\\-]+$') &&
+        (!('referredByAgentCode' in data) || (data.referredByAgentCode is string && data.referredByAgentCode.size() <= 24)) &&
+        data.status in ['active', 'suspended'] &&
+        data.totalSalesFacilitatedInr is number && data.totalSalesFacilitatedInr >= 0 &&
+        data.totalCommissionEarnedInr is number && data.totalCommissionEarnedInr >= 0 &&
+        data.referralBonusEarnedInr is number && data.referralBonusEarnedInr >= 0 &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidProduct(data) {
+      return data.keys().hasAll(['sellerId', 'sellerName', 'title', 'category', 'description', 'priceInr', 'stock', 'sku', 'status', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['sellerId', 'sellerName', 'title', 'category', 'description', 'priceInr', 'stock', 'sku', 'imageUrl', 'status', 'createdAt', 'updatedAt']) &&
+        isValidId(data.sellerId) &&
+        data.sellerName is string && data.sellerName.size() >= 2 && data.sellerName.size() <= 120 &&
+        data.title is string && data.title.size() >= 3 && data.title.size() <= 140 &&
+        data.category in ['Handloom & Textiles', 'Brass & Metalwork', 'Spices & Tea', 'Leather & Craft', 'Home & Ceramics'] &&
+        data.description is string && data.description.size() >= 10 && data.description.size() <= 2000 &&
+        data.priceInr is number && data.priceInr > 0 && data.priceInr <= 10000000 &&
+        data.stock is int && data.stock >= 0 && data.stock <= 100000 &&
+        data.sku is string && data.sku.size() >= 2 && data.sku.size() <= 48 &&
+        (!('imageUrl' in data) || (data.imageUrl is string && data.imageUrl.size() <= 500)) &&
+        data.status in ['active', 'draft', 'archived'] &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidOrder(data) {
+      return data.keys().hasAll(['customerId', 'sellerId', 'items', 'subtotalInr', 'totalAmountInr', 'shippingName', 'shippingPhone', 'shippingAddress', 'shippingPincode', 'paymentStatus', 'orderStatus', 'fraudFlagged', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['customerId', 'sellerId', 'agentId', 'agentReferralCode', 'items', 'subtotalInr', 'totalAmountInr', 'shippingName', 'shippingPhone', 'shippingAddress', 'shippingPincode', 'paymentId', 'paymentStatus', 'orderStatus', 'fraudFlagged', 'createdAt', 'updatedAt']) &&
+        isValidId(data.customerId) &&
+        isValidId(data.sellerId) &&
+        (!('agentId' in data) || (data.agentId is string && data.agentId.size() <= 128)) &&
+        (!('agentReferralCode' in data) || (data.agentReferralCode is string && data.agentReferralCode.size() <= 24)) &&
+        data.items is list && data.items.size() >= 1 && data.items.size() <= 25 &&
+        data.items[0] is map &&
+        data.subtotalInr is number && data.subtotalInr > 0 &&
+        data.totalAmountInr is number && data.totalAmountInr > 0 &&
+        data.shippingName is string && data.shippingName.size() >= 2 && data.shippingName.size() <= 100 &&
+        data.shippingPhone is string && data.shippingPhone.size() >= 10 && data.shippingPhone.size() <= 20 &&
+        data.shippingAddress is string && data.shippingAddress.size() >= 5 && data.shippingAddress.size() <= 300 &&
+        data.shippingPincode is string && data.shippingPincode.matches('^[0-9]{6}$') &&
+        (!('paymentId' in data) || (data.paymentId is string && data.paymentId.size() <= 128)) &&
+        data.paymentStatus in ['pending', 'verified', 'failed', 'refunded'] &&
+        data.orderStatus in ['pending_payment', 'confirmed', 'packed', 'shipped', 'delivered', 'cancelled', 'refunded'] &&
+        data.fraudFlagged is bool &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidPayment(data) {
+      return data.keys().hasAll(['payerUid', 'purpose', 'referenceId', 'gateway', 'gatewayOrderId', 'amountInr', 'currency', 'status', 'idempotencyKey', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['payerUid', 'purpose', 'referenceId', 'gateway', 'gatewayOrderId', 'gatewayPaymentId', 'gatewayRefundId', 'verifiedVia', 'amountInr', 'currency', 'status', 'idempotencyKey', 'createdAt', 'updatedAt']) &&
+        isValidId(data.payerUid) &&
+        data.purpose in ['order_checkout', 'seller_membership', 'seller_renewal', 'wallet_topup'] &&
+        isValidId(data.referenceId) &&
+        data.gateway in ['cashfree', 'direct_upi'] &&
+        data.gatewayOrderId is string && data.gatewayOrderId.size() >= 1 && data.gatewayOrderId.size() <= 128 &&
+        (!('gatewayPaymentId' in data) || (data.gatewayPaymentId is string && data.gatewayPaymentId.size() <= 128)) &&
+        (!('gatewayRefundId' in data) || (data.gatewayRefundId is string && data.gatewayRefundId.size() <= 128)) &&
+        (!('verifiedVia' in data) || (data.verifiedVia in ['pending', 'server_api', 'signed_webhook', 'admin_reconciled'])) &&
+        data.amountInr is number && data.amountInr > 0 &&
+        data.currency == 'INR' &&
+        data.status in ['created', 'verified', 'failed', 'refunded'] &&
+        data.idempotencyKey is string && data.idempotencyKey.size() >= 8 && data.idempotencyKey.size() <= 128 &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidMembership(data) {
+      return data.keys().hasAll(['sellerId', 'planCode', 'amountInr', 'durationMonths', 'status', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['sellerId', 'planCode', 'amountInr', 'durationMonths', 'paymentId', 'status', 'startsAt', 'endsAt', 'createdAt', 'updatedAt']) &&
+        isValidId(data.sellerId) &&
+        data.planCode == 'ANNUAL_500' &&
+        data.amountInr is number && data.amountInr > 0 &&
+        data.durationMonths is int && data.durationMonths > 0 && data.durationMonths <= 60 &&
+        (!('paymentId' in data) || (data.paymentId is string && data.paymentId.size() <= 128)) &&
+        data.status in ['pending_payment', 'active', 'expired'] &&
+        (!('startsAt' in data) || data.startsAt is timestamp) &&
+        (!('endsAt' in data) || data.endsAt is timestamp) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidCommission(data) {
+      return data.keys().hasAll(['orderId', 'sellerId', 'orderAmountInr', 'totalRatePct', 'agentRatePct', 'platformRatePct', 'totalCommissionInr', 'agentCommissionInr', 'platformCommissionInr', 'status', 'idempotencyKey', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['orderId', 'sellerId', 'agentId', 'orderAmountInr', 'totalRatePct', 'agentRatePct', 'platformRatePct', 'totalCommissionInr', 'agentCommissionInr', 'platformCommissionInr', 'status', 'reversalReason', 'idempotencyKey', 'createdAt', 'updatedAt']) &&
+        isValidId(data.orderId) &&
+        isValidId(data.sellerId) &&
+        (!('agentId' in data) || (data.agentId is string && data.agentId.size() <= 128)) &&
+        data.orderAmountInr is number && data.orderAmountInr > 0 &&
+        data.totalRatePct is number && data.totalRatePct >= 0 && data.totalRatePct <= 50 &&
+        data.agentRatePct is number && data.agentRatePct >= 0 && data.agentRatePct <= 50 &&
+        data.platformRatePct is number && data.platformRatePct >= 0 && data.platformRatePct <= 50 &&
+        data.totalCommissionInr is number && data.totalCommissionInr >= 0 &&
+        data.agentCommissionInr is number && data.agentCommissionInr >= 0 &&
+        data.platformCommissionInr is number && data.platformCommissionInr >= 0 &&
+        data.status in ['pending_verification', 'eligible', 'paid', 'reversed'] &&
+        (!('reversalReason' in data) || (data.reversalReason is string && data.reversalReason.size() <= 200)) &&
+        data.idempotencyKey is string && data.idempotencyKey.size() >= 8 && data.idempotencyKey.size() <= 128 &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidReferral(data) {
+      return data.keys().hasAll(['referrerAgentId', 'newAgentId', 'referralCode', 'bonusTotalInr', 'referrerShareInr', 'newAgentShareInr', 'minEligibleOrderInr', 'payoutDelayDays', 'status', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['referrerAgentId', 'newAgentId', 'referralCode', 'bonusTotalInr', 'referrerShareInr', 'newAgentShareInr', 'minEligibleOrderInr', 'payoutDelayDays', 'status', 'createdAt', 'updatedAt']) &&
+        isValidId(data.referrerAgentId) &&
+        isValidId(data.newAgentId) &&
+        data.referralCode is string && data.referralCode.size() >= 6 && data.referralCode.size() <= 24 &&
+        data.bonusTotalInr is number && data.bonusTotalInr >= 0 &&
+        data.referrerShareInr is number && data.referrerShareInr >= 0 &&
+        data.newAgentShareInr is number && data.newAgentShareInr >= 0 &&
+        data.minEligibleOrderInr is number && data.minEligibleOrderInr >= 0 &&
+        data.payoutDelayDays is int && data.payoutDelayDays >= 0 && data.payoutDelayDays <= 365 &&
+        data.status in ['pending_eligibility', 'eligible', 'paid', 'voided'] &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidPlatformConfig(data) {
+      return data.keys().hasAll(['totalCommissionPct', 'agentCommissionPct', 'platformCommissionPct', 'sellerMembershipFeeInr', 'sellerMembershipMonths', 'referralBonusTotalInr', 'referrerShareInr', 'newAgentShareInr', 'referralMinOrderInr', 'referralPayoutDelayDays', 'updatedBy', 'updatedAt']) &&
+        data.keys().hasOnly(['totalCommissionPct', 'agentCommissionPct', 'platformCommissionPct', 'sellerMembershipFeeInr', 'sellerMembershipMonths', 'referralBonusTotalInr', 'referrerShareInr', 'newAgentShareInr', 'referralMinOrderInr', 'referralPayoutDelayDays', 'updatedBy', 'updatedAt']) &&
+        data.totalCommissionPct is number && data.totalCommissionPct >= 0 && data.totalCommissionPct <= 50 &&
+        data.agentCommissionPct is number && data.agentCommissionPct >= 0 && data.agentCommissionPct <= 50 &&
+        data.platformCommissionPct is number && data.platformCommissionPct >= 0 && data.platformCommissionPct <= 50 &&
+        data.sellerMembershipFeeInr is number && data.sellerMembershipFeeInr > 0 &&
+        data.sellerMembershipMonths is int && data.sellerMembershipMonths > 0 && data.sellerMembershipMonths <= 60 &&
+        data.referralBonusTotalInr is number && data.referralBonusTotalInr >= 0 &&
+        data.referrerShareInr is number && data.referrerShareInr >= 0 &&
+        data.newAgentShareInr is number && data.newAgentShareInr >= 0 &&
+        data.referralMinOrderInr is number && data.referralMinOrderInr >= 0 &&
+        data.referralPayoutDelayDays is int && data.referralPayoutDelayDays >= 0 && data.referralPayoutDelayDays <= 365 &&
+        data.updatedBy is string && data.updatedBy.size() <= 128 &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidAuditLog(data) {
+      return data.keys().hasAll(['actorUid', 'actorRole', 'action', 'targetType', 'targetId', 'summary', 'createdAt']) &&
+        data.keys().hasOnly(['actorUid', 'actorRole', 'action', 'targetType', 'targetId', 'summary', 'createdAt']) &&
+        isValidId(data.actorUid) &&
+        data.actorRole in ['customer', 'seller', 'agent', 'admin', 'system'] &&
+        data.action is string && data.action.size() >= 2 && data.action.size() <= 80 &&
+        data.targetType is string && data.targetType.size() >= 2 && data.targetType.size() <= 40 &&
+        data.targetId is string && data.targetId.size() >= 1 && data.targetId.size() <= 128 &&
+        data.summary is string && data.summary.size() >= 2 && data.summary.size() <= 400 &&
+        data.createdAt is timestamp;
+    }
+
+    function isValidWallet(data) {
+      return data.keys().hasAll(['uid', 'status', 'balanceInr', 'pendingWithdrawalInr', 'totalCreditedInr', 'totalDebitedInr', 'upiVerified', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['uid', 'status', 'balanceInr', 'pendingWithdrawalInr', 'totalCreditedInr', 'totalDebitedInr', 'upiId', 'upiHolderName', 'upiVerified', 'activatedAt', 'createdAt', 'updatedAt']) &&
+        isValidId(data.uid) &&
+        data.status in ['pending_activation', 'active', 'frozen'] &&
+        data.balanceInr is number && data.balanceInr >= 0 && data.balanceInr <= 100000000 &&
+        data.pendingWithdrawalInr is number && data.pendingWithdrawalInr >= 0 && data.pendingWithdrawalInr <= 100000000 &&
+        data.totalCreditedInr is number && data.totalCreditedInr >= 0 &&
+        data.totalDebitedInr is number && data.totalDebitedInr >= 0 &&
+        (!('upiId' in data) || (data.upiId is string && data.upiId.size() >= 5 && data.upiId.size() <= 97 && data.upiId.matches('^[a-zA-Z0-9._\\-]{2,64}@[a-zA-Z0-9]{2,32}$'))) &&
+        (!('upiHolderName' in data) || (data.upiHolderName is string && data.upiHolderName.size() >= 2 && data.upiHolderName.size() <= 80)) &&
+        data.upiVerified is bool &&
+        (!('activatedAt' in data) || data.activatedAt is timestamp) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidWalletTransaction(data) {
+      return data.keys().hasAll(['walletUid', 'type', 'direction', 'amountInr', 'status', 'referenceType', 'note', 'idempotencyKey', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['walletUid', 'type', 'direction', 'amountInr', 'status', 'upiId', 'utrReference', 'paymentId', 'referenceType', 'referenceId', 'note', 'idempotencyKey', 'createdAt', 'updatedAt']) &&
+        isValidId(data.walletUid) &&
+        data.type in ['topup_request', 'credit_commission', 'credit_referral', 'credit_refund', 'credit_topup', 'debit_order', 'debit_membership', 'withdrawal_request', 'withdrawal_paid'] &&
+        data.direction in ['credit', 'debit'] &&
+        data.amountInr is number && data.amountInr > 0 && data.amountInr <= 10000000 &&
+        data.status in ['pending_verification', 'completed', 'rejected', 'reversed'] &&
+        (!('upiId' in data) || (data.upiId is string && data.upiId.size() >= 5 && data.upiId.size() <= 97 && data.upiId.matches('^[a-zA-Z0-9._\\-]{2,64}@[a-zA-Z0-9]{2,32}$'))) &&
+        (!('utrReference' in data) || (data.utrReference is string && data.utrReference.size() >= 8 && data.utrReference.size() <= 35 && data.utrReference.matches('^[a-zA-Z0-9]{8,35}$'))) &&
+        (!('paymentId' in data) || (data.paymentId is string && data.paymentId.size() <= 128)) &&
+        data.referenceType in ['order', 'membership', 'commission', 'referral', 'upi_topup', 'upi_withdrawal', 'adjustment'] &&
+        (!('referenceId' in data) || (data.referenceId is string && data.referenceId.size() <= 128)) &&
+        data.note is string && data.note.size() >= 2 && data.note.size() <= 240 &&
+        data.idempotencyKey is string && data.idempotencyKey.size() >= 8 && data.idempotencyKey.size() <= 128 &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    // --- Collection Rules ---
+    match /admins/{adminUid} {
+      allow get: if isValidId(adminUid) && (isOwner(adminUid) || isAdmin());
+      allow list: if isAdmin();
+      allow create, update, delete: if false;
+    }
+
+    match /users/{userId} {
+      allow get: if isValidId(userId) && (isOwner(userId) || isAdmin());
+      allow list: if isAdmin() || (isSignedIn() && resource.data.uid == request.auth.uid);
+      allow create: if isValidId(userId) && isVerifiedOwner(userId) && isValidUser(incoming()) &&
+        incoming().uid == userId &&
+        incoming().role in ['customer', 'seller', 'agent'] &&
+        incoming().status == 'active' &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isValidId(userId) && isVerifiedUser() && isValidUser(incoming()) &&
+        incoming().uid == existing().uid &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        (
+          isAdmin() ||
+          (
+            isOwner(userId) &&
+            incoming().role == existing().role &&
+            incoming().status == existing().status &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'phone', 'updatedAt'])
+          )
+        );
+      allow delete: if false;
+    }
+
+    match /sellers/{sellerId} {
+      allow get: if isValidId(sellerId) && (isOwner(sellerId) || isAdmin());
+      allow list: if isAdmin() || (isSignedIn() && resource.data.uid == request.auth.uid);
+      allow create: if isValidId(sellerId) && isVerifiedOwner(sellerId) && isValidSeller(incoming()) &&
+        incoming().uid == sellerId &&
+        incoming().membershipStatus == 'pending_payment' &&
+        incoming().totalSalesInr == 0 &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isValidId(sellerId) && isVerifiedUser() && isValidSeller(incoming()) &&
+        incoming().uid == existing().uid &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        (
+          isAdmin() ||
+          (
+            isOwner(sellerId) &&
+            incoming().membershipStatus == existing().membershipStatus &&
+            incoming().totalSalesInr == existing().totalSalesInr &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['businessName', 'city', 'state', 'gstin', 'updatedAt'])
+          )
+        );
+      allow delete: if false;
+    }
+
+    match /agents/{agentId} {
+      allow get: if isValidId(agentId) && (isOwner(agentId) || isAdmin());
+      allow list: if isAdmin() || (isSignedIn() && resource.data.uid == request.auth.uid);
+      allow create: if isValidId(agentId) && isVerifiedOwner(agentId) && isValidAgent(incoming()) &&
+        incoming().uid == agentId &&
+        incoming().status == 'active' &&
+        incoming().totalSalesFacilitatedInr == 0 &&
+        incoming().totalCommissionEarnedInr == 0 &&
+        incoming().referralBonusEarnedInr == 0 &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isValidId(agentId) && isVerifiedUser() && isValidAgent(incoming()) &&
+        incoming().uid == existing().uid &&
+        incoming().referralCode == existing().referralCode &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        (
+          isAdmin() ||
+          (
+            isOwner(agentId) &&
+            incoming().status == existing().status &&
+            incoming().totalSalesFacilitatedInr == existing().totalSalesFacilitatedInr &&
+            incoming().totalCommissionEarnedInr == existing().totalCommissionEarnedInr &&
+            incoming().referralBonusEarnedInr == existing().referralBonusEarnedInr &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['fullName', 'updatedAt'])
+          )
+        );
+      allow delete: if false;
+    }
+
+    match /products/{productId} {
+      allow get: if isValidId(productId) && (
+        resource.data.status == 'active' ||
+        (isSignedIn() && resource.data.sellerId == request.auth.uid) ||
+        isAdmin()
+      );
+      allow list: if resource.data.status == 'active' ||
+        (isSignedIn() && resource.data.sellerId == request.auth.uid) ||
+        isAdmin();
+      allow create: if isValidId(productId) && isVerifiedUser() && isValidProduct(incoming()) &&
+        incoming().sellerId == request.auth.uid &&
+        isActiveSeller(request.auth.uid) &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isValidId(productId) && isVerifiedUser() && isValidProduct(incoming()) &&
+        incoming().sellerId == existing().sellerId &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        (
+          isAdmin() ||
+          (
+            resource.data.sellerId == request.auth.uid &&
+            isActiveSeller(request.auth.uid) &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['title', 'category', 'description', 'priceInr', 'stock', 'sku', 'imageUrl', 'status', 'updatedAt'])
+          )
+        );
+      allow delete: if isValidId(productId) && (
+        isAdmin() ||
+        (isVerifiedUser() && resource.data.sellerId == request.auth.uid && isActiveSeller(request.auth.uid))
+      );
+    }
+
+    match /orders/{orderId} {
+      allow get: if isValidId(orderId) && isSignedIn() && (
+        resource.data.customerId == request.auth.uid ||
+        resource.data.sellerId == request.auth.uid ||
+        resource.data.agentId == request.auth.uid ||
+        isAdmin()
+      );
+      allow list: if isSignedIn() && (
+        resource.data.customerId == request.auth.uid ||
+        resource.data.sellerId == request.auth.uid ||
+        resource.data.agentId == request.auth.uid ||
+        isAdmin()
+      );
+      allow create: if isValidId(orderId) && isVerifiedUser() && isValidOrder(incoming()) &&
+        incoming().customerId == request.auth.uid &&
+        isActiveSeller(incoming().sellerId) &&
+        incoming().paymentStatus == 'pending' &&
+        incoming().orderStatus == 'pending_payment' &&
+        incoming().fraudFlagged == false &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isValidId(orderId) && isVerifiedUser() && isValidOrder(incoming()) &&
+        incoming().customerId == existing().customerId &&
+        incoming().sellerId == existing().sellerId &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        (
+          isAdmin() ||
+          (
+            !(existing().orderStatus in ['delivered', 'cancelled', 'refunded']) &&
+            (
+              (
+                resource.data.customerId == request.auth.uid &&
+                incoming().orderStatus == 'cancelled' &&
+                incoming().diff(existing()).affectedKeys().hasOnly(['orderStatus', 'updatedAt'])
+              ) ||
+              (
+                resource.data.sellerId == request.auth.uid &&
+                isActiveSeller(request.auth.uid) &&
+                existing().paymentStatus == 'verified' &&
+                incoming().orderStatus in ['packed', 'shipped', 'delivered'] &&
+                incoming().diff(existing()).affectedKeys().hasOnly(['orderStatus', 'updatedAt'])
+              )
+            )
+          )
+        );
+      allow delete: if false;
+    }
+
+    match /payments/{paymentId} {
+      allow get: if isValidId(paymentId) && isSignedIn() && (resource.data.payerUid == request.auth.uid || isAdmin());
+      allow list: if isSignedIn() && (resource.data.payerUid == request.auth.uid || isAdmin());
+      allow create: if isValidId(paymentId) && isVerifiedUser() && isValidPayment(incoming()) &&
+        incoming().payerUid == request.auth.uid &&
+        incoming().status == 'created' &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isValidId(paymentId) && isAdmin() && isValidPayment(incoming()) &&
+        incoming().payerUid == existing().payerUid &&
+        incoming().idempotencyKey == existing().idempotencyKey &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time;
+      allow delete: if false;
+    }
+
+    match /memberships/{membershipId} {
+      allow get: if isValidId(membershipId) && isSignedIn() && (resource.data.sellerId == request.auth.uid || isAdmin());
+      allow list: if isSignedIn() && (resource.data.sellerId == request.auth.uid || isAdmin());
+      allow create: if isValidId(membershipId) && isVerifiedUser() && isValidMembership(incoming()) &&
+        incoming().sellerId == request.auth.uid &&
+        incoming().amountInr == 500 &&
+        incoming().durationMonths == 12 &&
+        incoming().status == 'pending_payment' &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isValidId(membershipId) && isAdmin() && isValidMembership(incoming()) &&
+        incoming().sellerId == existing().sellerId &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time;
+      allow delete: if false;
+    }
+
+    match /commissions/{commissionId} {
+      allow get: if isValidId(commissionId) && isSignedIn() && (
+        resource.data.agentId == request.auth.uid ||
+        resource.data.sellerId == request.auth.uid ||
+        isAdmin()
+      );
+      allow list: if isSignedIn() && (
+        resource.data.agentId == request.auth.uid ||
+        resource.data.sellerId == request.auth.uid ||
+        isAdmin()
+      );
+      allow create: if isValidId(commissionId) && isAdmin() && isValidCommission(incoming()) &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isValidId(commissionId) && isAdmin() && isValidCommission(incoming()) &&
+        incoming().orderId == existing().orderId &&
+        incoming().idempotencyKey == existing().idempotencyKey &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time;
+      allow delete: if false;
+    }
+
+    match /referrals/{referralId} {
+      allow get: if isValidId(referralId) && isSignedIn() && (
+        resource.data.referrerAgentId == request.auth.uid ||
+        resource.data.newAgentId == request.auth.uid ||
+        isAdmin()
+      );
+      allow list: if isSignedIn() && (
+        resource.data.referrerAgentId == request.auth.uid ||
+        resource.data.newAgentId == request.auth.uid ||
+        isAdmin()
+      );
+      allow create: if isValidId(referralId) && isAdmin() && isValidReferral(incoming()) &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isValidId(referralId) && isAdmin() && isValidReferral(incoming()) &&
+        incoming().referrerAgentId == existing().referrerAgentId &&
+        incoming().newAgentId == existing().newAgentId &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time;
+      allow delete: if false;
+    }
+
+    match /platformConfig/{configId} {
+      allow get: if isValidId(configId) && isSignedIn();
+      allow list: if isAdmin();
+      allow create: if isValidId(configId) && isAdmin() && isValidPlatformConfig(incoming()) &&
+        incoming().updatedAt == request.time;
+      allow update: if isValidId(configId) && isAdmin() && isValidPlatformConfig(incoming()) &&
+        incoming().updatedAt == request.time;
+      allow delete: if false;
+    }
+
+    match /auditLogs/{logId} {
+      allow get: if isValidId(logId) && isAdmin();
+      allow list: if isAdmin();
+      allow create: if isValidId(logId) && isVerifiedUser() && isValidAuditLog(incoming()) &&
+        incoming().actorUid == request.auth.uid &&
+        incoming().createdAt == request.time;
+      allow update, delete: if false;
+    }
+
+    match /wallets/{userId} {
+      allow get: if isValidId(userId) && (isOwner(userId) || isAdmin());
+      allow list: if isAdmin() || (isSignedIn() && resource.data.uid == request.auth.uid);
+      allow create: if isValidId(userId) && isVerifiedOwner(userId) && isValidWallet(incoming()) &&
+        incoming().uid == userId &&
+        incoming().status in ['pending_activation', 'active'] &&
+        incoming().balanceInr == 0 &&
+        incoming().pendingWithdrawalInr == 0 &&
+        incoming().totalCreditedInr == 0 &&
+        incoming().totalDebitedInr == 0 &&
+        incoming().upiVerified == false &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isValidId(userId) && isVerifiedUser() && isValidWallet(incoming()) &&
+        incoming().uid == existing().uid &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        (
+          isAdmin() ||
+          (
+            isOwner(userId) &&
+            existing().status != 'frozen' &&
+            incoming().balanceInr == existing().balanceInr &&
+            incoming().pendingWithdrawalInr == existing().pendingWithdrawalInr &&
+            incoming().totalCreditedInr == existing().totalCreditedInr &&
+            incoming().totalDebitedInr == existing().totalDebitedInr &&
+            incoming().upiVerified == false &&
+            (
+              incoming().diff(existing()).affectedKeys().hasOnly(['upiId', 'upiHolderName', 'upiVerified', 'updatedAt']) ||
+              (
+                existing().status == 'pending_activation' &&
+                incoming().status == 'active' &&
+                incoming().diff(existing()).affectedKeys().hasOnly(['status', 'activatedAt', 'upiVerified', 'updatedAt'])
+              )
+            )
+          )
+        );
+      allow delete: if false;
+    }
+
+    match /walletTransactions/{txnId} {
+      allow get: if isValidId(txnId) && isSignedIn() && (resource.data.walletUid == request.auth.uid || isAdmin());
+      allow list: if isSignedIn() && (resource.data.walletUid == request.auth.uid || isAdmin());
+      allow create: if isValidId(txnId) && isVerifiedUser() && isValidWalletTransaction(incoming()) &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time &&
+        (
+          isAdmin() ||
+          (
+            incoming().walletUid == request.auth.uid &&
+            incoming().type in ['topup_request', 'withdrawal_request'] &&
+            incoming().status == 'pending_verification' &&
+            exists(/databases/$(database)/documents/wallets/$(request.auth.uid)) &&
+            get(/databases/$(database)/documents/wallets/$(request.auth.uid)).data.status == 'active' &&
+            (
+              incoming().type != 'withdrawal_request' ||
+              (
+                incoming().direction == 'debit' &&
+                incoming().amountInr <= get(/databases/$(database)/documents/wallets/$(request.auth.uid)).data.balanceInr
+              )
+            ) &&
+            (
+              incoming().type != 'topup_request' ||
+              incoming().direction == 'credit'
+            )
+          )
+        );
+      allow update: if isValidId(txnId) && isAdmin() && isValidWalletTransaction(incoming()) &&
+        incoming().walletUid == existing().walletUid &&
+        incoming().type == existing().type &&
+        incoming().direction == existing().direction &&
+        incoming().amountInr == existing().amountInr &&
+        incoming().idempotencyKey == existing().idempotencyKey &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time;
+      allow delete: if false;
+    }
+  }
+}
